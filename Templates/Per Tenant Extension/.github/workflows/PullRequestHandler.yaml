@@ -133,9 +133,9 @@ jobs:
       needsContext:  ${{ toJson(needs) }}
       useArtifactCache: true
 
-  # Linux fast lane - projects with the linuxFastLane setting enabled build here instead of in Build above.
-  # No signing, no BCPT/page scripting tests. See Scenarios/LinuxFastLane.md.
   BuildLinux:
+    # Linux fast lane - projects with the linuxFastLane setting enabled build here instead of in Build above.
+    # No signing, no BCPT/page scripting tests. See Scenarios/LinuxFastLane.md.
     needs: [ Initialization ]
     if: (!failure()) && (!cancelled()) && fromJson(needs.Initialization.outputs.buildOrderJson)[0].buildDimensionsLinuxCount > 0
     strategy:
@@ -158,13 +158,13 @@ jobs:
       dependencyArtifactSubdir: ${{ matrix.linuxDependencySubdir }}
       artifactNameSuffix: ${{ matrix.linuxArtifactNameSuffix }}
 
-  # Re-shapes the plain "bc-linux-build-<suffix>" artifact BuildLinux's compile step
-  # uploaded (Apps/ and TestApps/ subfolders, bc-linux-agnostic naming) into AL-Go's own
-  # Apps/TestApps artifact naming convention, using the same CalculateArtifactNames action
-  # the Windows Build job uses - so Deploy/Deliver can find Linux fast lane apps exactly
-  # the same way they find Build's. Runs on ubuntu-latest (cheap, no BC/AL work here) in
-  # keeping with the Linux fast lane's goal of avoiding Windows-runner cost.
   PublishLinuxArtifacts:
+    # Re-shapes the plain "bc-linux-build-<suffix>" artifact BuildLinux's compile step
+    # uploaded (Apps/ and TestApps/ subfolders, bc-linux-agnostic naming) into AL-Go's own
+    # Apps/TestApps artifact naming convention, using the same CalculateArtifactNames action
+    # the Windows Build job uses - so Deploy/Deliver can find Linux fast lane apps exactly
+    # the same way they find Build's. Runs on ubuntu-latest (cheap, no BC/AL work here) in
+    # keeping with the Linux fast lane's goal of avoiding Windows-runner cost.
     needs: [ Initialization, BuildLinux ]
     if: (!failure()) && (!cancelled()) && fromJson(needs.Initialization.outputs.buildOrderJson)[0].buildDimensionsLinuxCount > 0
     strategy:
