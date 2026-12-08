@@ -126,18 +126,23 @@ try {
     }
 
     # Create the compiler folder, either from Microsoft's NuGet feeds or from the artifact
+    $compilerFolder = $null
     if ($settings.symbolsSource -eq 'nuGet') {
         Test-SymbolsFromNuGetSupported -Settings $settings -ProjectFolder $projectFolder
-        if ($scriptOverrides['PreNewBcCompilerFolder']) {
-            OutputNotice -message "PreNewBcCompilerFolder is not applied when symbolsSource is 'nuGet' - no artifact is downloaded."
-        }
         $compilerFolder = New-BcCompilerFolderFromNuGet `
             -ArtifactUrl $artifact `
             -CompilerFolder (Join-Path $bcContainerHelperConfig.hostHelperFolder "compiler/$($containerName)compiler") `
             -VsixFile $settings.vsixFile `
             -AppFolders @(($settings.appFolders + $settings.testFolders + $settings.bcptTestFolders) | ForEach-Object { Join-Path $projectFolder $_ })
+        if (-not $compilerFolder) {
+            # No symbols for this version on the feed - everything below follows the artifact path
+            $settings.symbolsSource = 'artifact'
+        }
+        elseif ($scriptOverrides['PreNewBcCompilerFolder']) {
+            OutputNotice -message "PreNewBcCompilerFolder is not applied when symbolsSource is 'nuGet' - no artifact is downloaded."
+        }
     }
-    else {
+    if (-not $compilerFolder) {
         $compilerFolder = New-BcCompilerFolder @newCompilerFolderParameters
     }
 

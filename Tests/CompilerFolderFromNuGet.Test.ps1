@@ -4,8 +4,8 @@ Import-Module (Join-Path $PSScriptRoot '..\Actions\.Modules\CompilerFolderFromNu
 Describe "CompilerFolderFromNuGet Module Tests" {
 
     Describe 'Select-BcSymbolsVersion' {
-        # Artifact versions and symbol package versions agree on major.minor.build only.
-        # Verified against every sandbox artifact version from 26.0 onwards.
+        # Artifact versions and symbol package versions agree on major.minor.build, not on
+        # the revision, and the feed does not have symbols for every build.
         It 'picks the version sharing major.minor.build' {
             $versions = @('28.4.53241.52000', '28.4.53241.53504', '28.3.52162.52273')
             Select-BcSymbolsVersion -Versions $versions -ArtifactVersion '28.4.53241.53312' | Should -Be '28.4.53241.53504'
@@ -22,21 +22,46 @@ Describe "CompilerFolderFromNuGet Module Tests" {
             Select-BcSymbolsVersion -Versions $versions -ArtifactVersion '28.3.52162.53506' | Should -Be '28.3.52162.52273'
         }
 
-        It 'returns null when no version shares the build' {
-            Select-BcSymbolsVersion -Versions @('28.4.53241.1') -ArtifactVersion '27.0.38460.53486' | Should -BeNullOrEmpty
+        It 'takes the newest build of the same minor when the artifact build has no symbols' {
+            $versions = @('28.0.46665.48632', '28.1.49838.50256', '29.0.54011.55644')
+            Select-BcSymbolsVersion -Versions $versions -ArtifactVersion '28.0.54819.59517' | Should -Be '28.0.46665.48632'
+        }
+
+        It 'returns null when the feed has nothing for the minor version' {
+            $versions = @('29.0.54011.55644', '28.5.54151.54365')
+            Select-BcSymbolsVersion -Versions $versions -ArtifactVersion '29.1.57326.59368' | Should -BeNullOrEmpty
+        }
+
+        It 'follows a declared range for packages with their own version line' {
+            # Platform stays on <major>.0 for every minor of a major
+            $versions = @('27.0.46760', '28.0.54265', '29.0.55597')
+            Select-BcSymbolsVersion -Versions $versions -ArtifactVersion '28.5.54151.54365' -Range '[28.0.0.0,28.1.0.0)' | Should -Be '28.0.54265'
         }
 
         It 'returns null for an empty feed' {
             Select-BcSymbolsVersion -Versions @() -ArtifactVersion '28.4.53241.1' | Should -BeNullOrEmpty
         }
 
-        It 'does not match a build that merely starts with the same digits' {
-            # 28.4.5324 must not match 28.4.53241
-            Select-BcSymbolsVersion -Versions @('28.4.532410.1') -ArtifactVersion '28.4.53241.1' | Should -BeNullOrEmpty
+        It 'does not treat a build that merely starts with the same digits as the same build' {
+            # 28.4.532410 must not win over the newer build for artifact build 53241
+            Select-BcSymbolsVersion -Versions @('28.4.532410.1', '28.4.999999.1') -ArtifactVersion '28.4.53241.1' | Should -Be '28.4.999999.1'
         }
 
         It 'throws on a malformed artifact version' {
             { Select-BcSymbolsVersion -Versions @('1.2.3.4') -ArtifactVersion '28.4' } | Should -Throw
+        }
+    }
+
+    Describe 'New-BcCompilerFolderFromNuGet without symbols for the version' {
+        It 'returns null so the caller builds from the artifact, and creates no folder' {
+            Mock -ModuleName CompilerFolderFromNuGet Get-NuGetFlatContainerUrl { 'https://example.com/flat' }
+            Mock -ModuleName CompilerFolderFromNuGet Get-NuGetPackageVersions { @('29.0.54011.55644') }
+            $compilerFolder = Join-Path $TestDrive 'compiler'
+
+            $result = New-BcCompilerFolderFromNuGet -ArtifactUrl 'https://bcartifacts.azureedge.net/sandbox/29.1.57326.59368/us' -CompilerFolder $compilerFolder
+
+            $result | Should -BeNullOrEmpty
+            Test-Path $compilerFolder | Should -BeFalse
         }
     }
 

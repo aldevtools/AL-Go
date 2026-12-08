@@ -36,6 +36,10 @@ build never opens.
   dependency closure - System Application, Business Foundation, Base Application,
   Platform - and that closure is walked rather than assumed.
 
+  The feed does not have symbols for every artifact build. AL-Go takes the symbols of your
+  exact build when they exist, and otherwise the newest of the same major.minor version.
+  See [Falling back](#falling-back) for a minor version the feed does not have at all.
+
 - **Microsoft app dependencies** - anything your `app.json` files declare with publisher
   `Microsoft` is resolved as
   `Microsoft.<AppNameWithoutSpaces>[.<COUNTRY>].symbols.<appId>`. A test app declaring
@@ -99,4 +103,9 @@ only changes where the compiler and symbols come from.
 
 ## Falling back
 
-Remove the setting, or set it to `artifact`. Nothing else about the project changes.
+When the feed has no application symbols for your major.minor version, AL-Go warns and
+builds that run from the artifact. This is common right after a new minor version ships and
+for _Test Next Minor_ and _Test Next Major_. Such a run downloads the full artifact.
+
+To stop using NuGet, remove the setting, or set it to `artifact`. Nothing else about the
+project changes.
