@@ -47,6 +47,21 @@ on:
         required: false
         default: ''
         type: string
+      runsOn:
+        description: Runner for the bc-linux job, from the project's linuxRunsOn setting. A label or a JSON array of labels. Blank uses ubuntu-latest.
+        required: false
+        default: 'ubuntu-latest'
+        type: string
+      instanceSlot:
+        description: BC stack slot on a self-hosted Linux runner, from the project's linuxInstanceSlot setting.
+        required: false
+        default: 0
+        type: number
+      artifactCacheDir:
+        description: BC artifact cache directory on a self-hosted Linux runner, from the project's linuxArtifactCacheDir setting. Blank uses bc-linux's per-job cache.
+        required: false
+        default: ''
+        type: string
       appDirs:
         description: Space-separated, repo-root-relative production app folders for this project
         required: false
@@ -98,6 +113,9 @@ jobs:
       bc_country: ${{ inputs.bcCountry }}
       al_tool_version: ${{ inputs.alToolVersion }}
       sql_image: ${{ inputs.sqlImage }}
+      runs_on: ${{ inputs.runsOn != '' && inputs.runsOn || 'ubuntu-latest' }}
+      instance_slot: ${{ inputs.instanceSlot }}
+      artifact_cache_dir: ${{ inputs.artifactCacheDir }}
       app_dirs: ${{ inputs.appDirs }}
       test_app_dirs: ${{ inputs.testAppDirs }}
       codeunit_range: ${{ inputs.codeunitRange != '' && inputs.codeunitRange || '1..2147483647' }}

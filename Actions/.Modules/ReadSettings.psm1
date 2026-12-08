@@ -282,6 +282,9 @@ function GetDefaultSettings
         "doNotSignApps"                                 = $false
         "linuxFastLane"                                 = $false
         "linuxSqlImage"                                 = ""
+        "linuxRunsOn"                                   = "ubuntu-latest"
+        "linuxInstanceSlot"                             = 0
+        "linuxArtifactCacheDir"                         = ""
         "configPackages"                                = @()
         "appSourceCopMandatoryAffixes"                  = @()
         "deliverToAppSource"                            = [ordered]@{
