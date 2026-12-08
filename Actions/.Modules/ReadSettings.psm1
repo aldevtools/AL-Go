@@ -324,6 +324,12 @@ function GetDefaultSettings
             "parallelism"                               = 1
         }
         "pullRequestTrigger"                            = "pull_request"
+        "skipDraftPullRequests"                         = $false
+        "adminCenterApi"                                = [ordered]@{
+            "baseUrl"                                   = "https://api.businesscentral.dynamics.com"
+            "applicationFamily"                         = "BusinessCentral"
+            "operationTimeoutMinutes"                   = 30
+        }
         "bcptThresholds"                                = [ordered]@{
             "DurationWarning"                           = 10
             "DurationError"                             = 25
