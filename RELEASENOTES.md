@@ -1,3 +1,7 @@
+### `symbolsSource: nuGet` works when the feed has no symbols for the exact build
+
+Microsoft publishes new artifact builds without publishing new symbol packages, so builds with `symbolsSource: nuGet` started to fail with "No symbols found on the MSSymbols feed". AL-Go now uses the newest symbols of the same major.minor version. When the feed has nothing for that minor version (typically for _Test Next Minor_ and _Test Next Major_), it warns and builds from the artifact. Platform symbols now come from the same major version as the build, not from the newest one on the feed.
+
 ### Windows pipeline: projects without installApps/installTestApps no longer fail at "Installing test apps"
 
 On Windows PowerShell 5.1 (the default `githubRunnerShell`), an empty install list was parsed as a list with one empty entry. Run-AlPipeline then failed with "Cannot bind argument to parameter 'Path' because it is an empty string." Empty install lists now stay empty on both PowerShell editions. The fix for a single install app whose publisher name contains a comma is kept.

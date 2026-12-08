@@ -114,21 +114,24 @@ function Add-ALToolLaunchers {
 
 <#
 .SYNOPSIS
-    Picks the symbols package version that corresponds to a Business Central artifact version.
+    Picks the symbols package version to use for a Business Central artifact version.
 .DESCRIPTION
     Artifact versions and symbol package versions agree on major.minor.build but not on
-    the revision - the revision is a separate counter on each side, and the symbol
-    revision can be either higher or lower than the artifact's. Verified against every
-    sandbox artifact version from 26.0 onwards (1076 versions): all of them resolve on
-    the first three segments, none resolve on all four reliably.
+    the revision - the revision is a separate counter on each side. The feed does not keep
+    symbols for every build either: Microsoft publishes new artifact builds of a minor
+    version without publishing new symbols, so often one build per minor is all there is.
 
-    So: filter to versions sharing major.minor.build, take the highest revision.
+    So: stay inside the version range (by default the artifact's major.minor), prefer the
+    versions sharing the artifact's build, and take the highest of what is left.
 .PARAMETER Versions
     All versions available for the package.
 .PARAMETER ArtifactVersion
     The four-part version from the resolved artifact URL.
+.PARAMETER Range
+    NuGet version range declared by the package depending on this one. Platform has its
+    own version line, so its range is not the artifact's major.minor.
 .OUTPUTS
-    The matching version string, or $null when the feed has nothing for that build.
+    The selected version string, or $null when the feed has nothing inside the range.
 #>
 function Select-BcSymbolsVersion {
     param(
@@ -136,23 +139,26 @@ function Select-BcSymbolsVersion {
         [AllowEmptyCollection()]
         [string[]] $Versions,
         [Parameter(Mandatory = $true)]
-        [string] $ArtifactVersion
+        [string] $ArtifactVersion,
+        [Parameter(Mandatory = $false)]
+        [string] $Range = ''
     )
 
     $parts = $ArtifactVersion.Split('.')
     if ($parts.Count -lt 3) {
         throw "'$ArtifactVersion' is not a valid Business Central artifact version"
     }
-    $prefix = "$($parts[0]).$($parts[1]).$($parts[2])."
-
-    $candidates = @($Versions | Where-Object { $_ -and $_.StartsWith($prefix) })
-    if ($candidates.Count -eq 0) {
-        return $null
+    if (-not $Range) {
+        $Range = "[$($parts[0]).$($parts[1]).0.0,$($parts[0]).$([int]$parts[1] + 1).0.0)"
     }
 
-    # Sort numerically on the revision rather than as strings, so 100 sorts after 99
-    $sorted = @($candidates | Sort-Object -Property @{ Expression = { [int]($_.Split('.')[3]) } })
-    return $sorted[$sorted.Count - 1]
+    $prefix = "$($parts[0]).$($parts[1]).$($parts[2])."
+    $sameBuild = @($Versions | Where-Object { $_ -and $_.StartsWith($prefix) })
+    $selected = Select-NuGetVersionInRange -Versions $sameBuild -Range $Range
+    if (-not $selected) {
+        $selected = Select-NuGetVersionInRange -Versions $Versions -Range $Range
+    }
+    return $selected
 }
 
 <#
@@ -475,9 +481,10 @@ function Invoke-ScriptBlocksInParallel {
 
 <#
 .SYNOPSIS
-    Reads the dependency ids declared in a .nupkg's nuspec.
+    Reads the dependencies declared in a .nupkg's nuspec.
 .OUTPUTS
-    Array of package ids. Empty when the package declares no dependencies.
+    Array of objects with Id and Range. Range is '' when the nuspec declares no version.
+    Empty when the package declares no dependencies.
 #>
 function Get-NuGetPackageDependencies {
     param(
@@ -510,7 +517,7 @@ function Get-NuGetPackageDependencies {
     if ($nuspec.package.metadata.dependencies) {
         foreach ($dependency in @($nuspec.package.metadata.dependencies.dependency)) {
             if ($dependency -and $dependency.id) {
-                $dependencies += $dependency.id
+                $dependencies += [PSCustomObject]@{ Id = $dependency.id; Range = $dependency.GetAttribute('version') }
             }
         }
     }
@@ -861,6 +868,9 @@ function Test-SymbolsFromNuGetSupported {
     Produces the same folder layout as New-BcCompilerFolder, without downloading any
     Business Central artifact. See the module header for the layout and the rationale.
 
+    Returns $null, with a warning, when the feed has no application symbols for the
+    artifact's major.minor version. The caller then builds from the artifact.
+
     Only the symbols an app actually needs are staged: the closure declared by the
     application symbols package, plus whatever Microsoft dependencies the apps being
     compiled declare in their app.json (the test toolkit, for a test app).
@@ -877,7 +887,8 @@ function Test-SymbolsFromNuGetSupported {
     which Microsoft symbol packages are staged, so a test app pulls the test toolkit and
     nothing else pulls it.
 .OUTPUTS
-    The path to the created compiler folder.
+    The path to the created compiler folder, or $null when the feed has no symbols for
+    this Business Central version.
 #>
 function New-BcCompilerFolderFromNuGet {
     param(
@@ -905,6 +916,21 @@ function New-BcCompilerFolderFromNuGet {
         throw "vsixFile '$VsixFile' is not supported with symbols from NuGet. Use 'default', 'latest' or 'preview', or set symbolsSource to 'artifact'."
     }
 
+    $symbolsFeed = Get-NuGetFlatContainerUrl -FeedIndexUrl $script:MSSymbolsFeedUrl
+
+    # Resolve the application symbols package for this Business Central version
+    $applicationPackage = Get-BcApplicationSymbolsPackageName -Country $country
+    $applicationVersions = Get-NuGetPackageVersions -FlatContainerUrl $symbolsFeed -PackageId $applicationPackage
+    $applicationVersion = Select-BcSymbolsVersion -Versions $applicationVersions -ArtifactVersion $bcVersion
+    if (-not $applicationVersion) {
+        Write-Host "::Warning::The MSSymbols feed has no $applicationPackage for Business Central $($bcVersion.Split('.')[0..1] -join '.'). Building from the artifact instead, which downloads the full artifact."
+        return $null
+    }
+    Write-Host "Application symbols: $applicationPackage $applicationVersion"
+    if (-not $applicationVersion.StartsWith("$($bcVersion.Split('.')[0..2] -join '.').")) {
+        Write-Host "::Notice::The MSSymbols feed has no symbols for Business Central $bcVersion; using $applicationVersion from the same minor version."
+    }
+
     if (Test-Path $CompilerFolder) {
         Remove-Item $CompilerFolder -Recurse -Force
     }
@@ -914,17 +940,6 @@ function New-BcCompilerFolderFromNuGet {
     New-Item $packageFolder -ItemType Directory -Force | Out-Null
     New-Item $symbolsFolder -ItemType Directory -Force | Out-Null
     New-Item $binFolder -ItemType Directory -Force | Out-Null
-
-    $symbolsFeed = Get-NuGetFlatContainerUrl -FeedIndexUrl $script:MSSymbolsFeedUrl
-
-    # Resolve the application symbols package for this exact Business Central build
-    $applicationPackage = Get-BcApplicationSymbolsPackageName -Country $country
-    $applicationVersions = Get-NuGetPackageVersions -FlatContainerUrl $symbolsFeed -PackageId $applicationPackage
-    $applicationVersion = Select-BcSymbolsVersion -Versions $applicationVersions -ArtifactVersion $bcVersion
-    if (-not $applicationVersion) {
-        throw "No symbols found on the MSSymbols feed for $applicationPackage matching Business Central $bcVersion. Set symbolsSource to 'artifact' to build from the artifact instead."
-    }
-    Write-Host "Application symbols: $applicationPackage $applicationVersion"
 
     # Resolve the AL compiler
     $compilerPackage = Get-ALCompilerPackageName
@@ -943,9 +958,11 @@ function New-BcCompilerFolderFromNuGet {
     # System Application, Business Foundation, Base Application and Platform - but it is
     # resolved rather than assumed, so a change on Microsoft's side is picked up.
     $resolved = @{}
+    $ranges = @{}
     $pending = @()
     foreach ($dependency in (Get-NuGetPackageDependencies -PackageFile $applicationFile)) {
-        $pending += $dependency
+        $ranges[$dependency.Id.ToLowerInvariant()] = $dependency.Range
+        $pending += $dependency.Id
     }
     # Whatever the apps themselves declare a Microsoft dependency on - test toolkit
     # included - is seeded here and resolved through the same closure walk.
@@ -975,11 +992,7 @@ function New-BcCompilerFolderFromNuGet {
                 continue
             }
             $versions = $versionLists[$id]
-            $version = Select-BcSymbolsVersion -Versions $versions -ArtifactVersion $applicationVersion
-            if (-not $version) {
-                # Platform carries its own version line, so fall back to the highest available
-                $version = Select-NuGetVersionInRange -Versions $versions -Range '0.0.0.0'
-            }
+            $version = Select-BcSymbolsVersion -Versions $versions -ArtifactVersion $applicationVersion -Range "$($ranges[$id])"
             if (-not $version) {
                 if ($required.ContainsKey($id)) {
                     throw "No symbols package '$packageId' matching Business Central $bcVersion was found on the MSSymbols feed. This dependency is declared in an app.json being compiled. Set symbolsSource to 'artifact' if this app cannot be built from NuGet symbols."
@@ -995,8 +1008,10 @@ function New-BcCompilerFolderFromNuGet {
             Get-FilesInParallel -Downloads $batch
             foreach ($download in $batch) {
                 foreach ($dependency in (Get-NuGetPackageDependencies -PackageFile $download.File)) {
-                    if (-not $resolved.ContainsKey($dependency.ToLowerInvariant())) {
-                        $next += $dependency
+                    $dependencyId = $dependency.Id.ToLowerInvariant()
+                    if (-not $resolved.ContainsKey($dependencyId)) {
+                        $ranges[$dependencyId] = $dependency.Range
+                        $next += $dependency.Id
                     }
                 }
             }
