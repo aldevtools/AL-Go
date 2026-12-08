@@ -1479,6 +1479,24 @@ Describe "Get-ProjectsToBuild" {
         $buildOrder[0].buildDimensionsLinux[0].linuxCodeunitRange | Should -BeExactly ''
     }
 
+    It 'passes linuxRunsOn, linuxInstanceSlot and linuxArtifactCacheDir through to the Linux build dimension with their defaults' {
+        $runsOn = '["self-hosted","linux","bc"]'
+        foreach ($case in @(
+            @{ settings = @{ linuxFastLane = $true }; runsOn = 'ubuntu-latest'; slot = 0; cache = '' },
+            @{ settings = @{ linuxFastLane = $true; linuxRunsOn = $runsOn; linuxInstanceSlot = 2; linuxArtifactCacheDir = '/srv/bc-artifacts' }; runsOn = $runsOn; slot = 2; cache = '/srv/bc-artifacts' })) {
+            New-Item -Path "$baseFolder/Project1/.AL-Go/settings.json" -Value ($case.settings | ConvertTo-Json) -type File -Force
+            New-Item -Path "$baseFolder/Project1/app/app.json" -type File -Force
+            Set-Content -Path "$baseFolder/Project1/app/app.json" -Value (@{ id = [Guid]::NewGuid().ToString(); name = 'App'; publisher = 'Test'; version = '1.0.0.0'; dependencies = @() } | ConvertTo-Json)
+            $alGoSettings = @{ fullBuildPatterns = @(); projects = @(); powerPlatformSolutionFolder = ''; useProjectDependencies = $false }
+            $env:Settings = ConvertTo-Json $alGoSettings -Depth 99 -Compress
+            $allProjects, $modifiedProjects, $projectsToBuild, $projectDependencies, $buildOrder = Get-ProjectsToBuild -baseFolder $baseFolder
+            $dimension = $buildOrder[0].buildDimensionsLinux[0]
+            $dimension.linuxRunsOn | Should -BeExactly $case.runsOn
+            $dimension.linuxInstanceSlot | Should -Be $case.slot
+            $dimension.linuxArtifactCacheDir | Should -BeExactly $case.cache
+        }
+    }
+
     It 'passes linuxSqlImage through to the Linux build dimension and defaults to empty' {
         $image = 'ghcr.io/aldevtools/msdyn365bc.on.linux/mssql:2022-fts'
         foreach ($case in @(@{ settings = @{ linuxFastLane = $true }; expected = '' }, @{ settings = @{ linuxFastLane = $true; linuxSqlImage = $image }; expected = $image })) {

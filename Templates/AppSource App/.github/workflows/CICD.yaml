@@ -241,6 +241,9 @@ jobs:
       alToolVersion: ${{ matrix.linuxAlToolVersion }}
       bcCountry: ${{ matrix.linuxCountry }}
       sqlImage: ${{ matrix.linuxSqlImage }}
+      runsOn: ${{ matrix.linuxRunsOn }}
+      instanceSlot: ${{ matrix.linuxInstanceSlot }}
+      artifactCacheDir: ${{ matrix.linuxArtifactCacheDir }}
       appDirs: ${{ matrix.linuxAppDirs }}
       testAppDirs: ${{ matrix.linuxTestAppDirs }}
       codeunitRange: ${{ matrix.linuxCodeunitRange }}

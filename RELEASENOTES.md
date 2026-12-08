@@ -26,6 +26,10 @@ Previously, `enableExternalRulesets: true` had no effect when `workspaceCompilat
 
 `altool workspace compile` had no equivalent of the classic pipeline's automatic dependency resolution, so a project with a real AppSource dependency (Insight Works, Binary Stream, and similar) failed with `AL1022` the moment it enabled `workspaceCompilation` - the same feature `symbolsSource: nuGet` requires. `CompileApps` now resolves those dependencies itself, by app ID, against `trustedNuGetFeeds` and (unless `trustMicrosoftNuGetFeeds` is `false`) Microsoft's public `AppSourceSymbols` feed - the same feeds and default a Windows-container build already uses, so nothing extra needs configuring.
 
+### New `linuxRunsOn`, `linuxInstanceSlot` and `linuxArtifactCacheDir` settings - run the Linux fast lane on a self-hosted runner
+
+The Linux fast lane always ran on `ubuntu-latest`, even though bc-linux supports self-hosted runners. Set `linuxRunsOn` to a runner label or a JSON array of labels (for example `["self-hosted","linux","bc"]`) and AL-Go passes it to bc-linux's `runs_on` input. `linuxInstanceSlot` and `linuxArtifactCacheDir` go to `instance_slot` and `artifact_cache_dir`, for runners that host several BC stacks or keep a shared artifact cache. The defaults (`ubuntu-latest`, `0`, empty) keep the current behavior.
+
 ### New `linuxSqlImage` setting - choose the SQL image for the Linux fast lane
 
 The Linux fast lane can now use a different SQL Server image. Set `linuxSqlImage` to an image reference and AL-Go passes it to bc-linux's `sql_image` input. The default is empty, which keeps bc-linux's own image. Apps that use `OptimizeForTextSearch` need `ghcr.io/aldevtools/msdyn365bc.on.linux/mssql:2022-fts`. The setting only applies when `linuxFastLane` is true.

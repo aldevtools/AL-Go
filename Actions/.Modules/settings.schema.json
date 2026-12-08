@@ -924,6 +924,18 @@
             "type": "string",
             "description": "SQL Server image the Linux BC fast lane uses for its container. Empty (default) uses the bc-linux default image. Set it to ghcr.io/aldevtools/msdyn365bc.on.linux/mssql:2022-fts for apps that use OptimizeForTextSearch. Only applies when linuxFastLane is true. See https://aka.ms/ALGoSettings#linuxsqlimage"
         },
+        "linuxRunsOn": {
+            "type": "string",
+            "description": "Runner the Linux BC fast lane job runs on. A plain label (ubuntu-latest, the default) or a JSON array of labels for a self-hosted runner, for example [\"self-hosted\",\"linux\",\"bc\"]. Passed to bc-linux's runs_on input."
+        },
+        "linuxInstanceSlot": {
+            "type": "integer",
+            "description": "BC stack slot on a self-hosted Linux runner that runs several BC stacks side by side. 0 (default) is the single-stack case. Passed to bc-linux's instance_slot input; no effect on GitHub-hosted runners."
+        },
+        "linuxArtifactCacheDir": {
+            "type": "string",
+            "description": "Directory outside the workspace where a self-hosted Linux runner keeps extracted BC artifacts between jobs. Empty (default) uses bc-linux's per-job cache in the workspace. Passed to bc-linux's artifact_cache_dir input."
+        },
         "trustMicrosoftNuGetFeeds": {
             "type": "boolean",
             "description": "Trust Microsoft NuGet feeds. See https://aka.ms/ALGoSettings#trustMicrosoftNuGetFeeds"
