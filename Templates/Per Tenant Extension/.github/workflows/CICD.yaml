@@ -222,9 +222,9 @@ jobs:
       useArtifactCache: true
       needsContext:  ${{ toJson(needs) }}
 
-  # Linux fast lane - projects with the linuxFastLane setting enabled build here instead of in Build above.
-  # No signing, no BCPT/page scripting tests. See Scenarios/LinuxFastLane.md.
   BuildLinux:
+    # Linux fast lane - projects with the linuxFastLane setting enabled build here instead of in Build above.
+    # No signing, no BCPT/page scripting tests. See Scenarios/LinuxFastLane.md.
     needs: [ Initialization ]
     if: (!failure()) && (!cancelled()) && fromJson(needs.Initialization.outputs.buildOrderJson)[0].buildDimensionsLinuxCount > 0
     strategy:
@@ -250,13 +250,13 @@ jobs:
       appVersionBuild: ${{ matrix.linuxAppVersionBuild }}
       appVersionRevision: ${{ matrix.linuxAppVersionRevision }}
 
-  # Re-shapes the plain "bc-linux-build-<suffix>" artifact BuildLinux's compile step
-  # uploaded (Apps/ and TestApps/ subfolders, bc-linux-agnostic naming) into AL-Go's own
-  # Apps/TestApps artifact naming convention, using the same CalculateArtifactNames action
-  # the Windows Build job uses - so Deploy/Deliver can find Linux fast lane apps exactly
-  # the same way they find Build's. Runs on ubuntu-latest (cheap, no BC/AL work here) in
-  # keeping with the Linux fast lane's goal of avoiding Windows-runner cost.
   PublishLinuxArtifacts:
+    # Re-shapes the plain "bc-linux-build-<suffix>" artifact BuildLinux's compile step
+    # uploaded (Apps/ and TestApps/ subfolders, bc-linux-agnostic naming) into AL-Go's own
+    # Apps/TestApps artifact naming convention, using the same CalculateArtifactNames action
+    # the Windows Build job uses - so Deploy/Deliver can find Linux fast lane apps exactly
+    # the same way they find Build's. Runs on ubuntu-latest (cheap, no BC/AL work here) in
+    # keeping with the Linux fast lane's goal of avoiding Windows-runner cost.
     needs: [ Initialization, BuildLinux ]
     if: (!failure()) && (!cancelled()) && fromJson(needs.Initialization.outputs.buildOrderJson)[0].buildDimensionsLinuxCount > 0
     strategy:
@@ -352,7 +352,7 @@ jobs:
           shell: powershell
 
       - name: Upload SARIF file to GitHub
-        uses: github/codeql-action/upload-sarif@24c54180a607b1449ed407dd24f251e4e9147c8d # v4.38.3
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         if: (success() || failure()) && (hashFiles(format('{0}/ErrorLogs/output.sarif.json',github.workspace)) != '')
         with:
           sarif_file: '${{ github.workspace }}/ErrorLogs/output.sarif.json'
